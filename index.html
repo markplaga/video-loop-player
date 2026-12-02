@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#000000">
+<meta name="app-release" content="1.0.0-20261202-2">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -30,6 +31,11 @@
   body.idle #save, body.idle #close, body.idle #speedbox { opacity: 0; pointer-events: none; }
   body.idle #player { cursor: none; }
   #close { display: none; position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; width: auto; padding: 8px 14px; background: rgba(60,60,60,.7); font-size: 15px; }
+  [hidden] { display: none !important; }
+  #updatePanel { display: grid; gap: 8px; font-size: 13px; }
+  #updateOffer, .version-line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  #updatePanel button { padding: 6px 10px; font-size: 13px; }
+  #updateStatus:empty { display: none; }
 </style>
 </head>
 <body>
@@ -39,6 +45,19 @@
   <label class="btn">Choose video<input id="file" type="file" accept="video/*"></label>
   <p id="status"></p>
   <p style="font-size:13px">Runs entirely on your device. Best for clips under ~30 seconds. Audio is dropped.</p>
+  <!-- PWA-UPDATE-SYSTEM v2 -->
+  <section id="updatePanel" aria-label="App updates" hidden>
+    <div class="version-line">
+      <span id="appVersion">Version 1.0.0</span>
+      <button id="checkUpdate" type="button">Check for updates</button>
+    </div>
+    <div id="updateOffer" hidden>
+      <span id="updateLabel" role="status"></span>
+      <button id="acceptUpdate" type="button">Update now</button>
+      <button id="declineUpdate" type="button">Later</button>
+    </div>
+    <p id="updateStatus" role="status"></p>
+  </section>
 </div>
 <video id="player" loop muted playsinline webkit-playsinline autoplay></video>
 <div id="speedbox"><span>Speed</span><input id="speed" type="range" min="0.25" max="3" step="0.05" value="1" aria-label="Playback speed"><span id="speedlabel">1.00x</span></div>
@@ -47,11 +66,14 @@
 
 <script type="module">
 import { FFmpeg } from "./lib/ffmpeg/index.js";
+import { setupUpdates } from "./update.js?release=1.0.0-20261202-2";
 
 const $ = (id) => document.getElementById(id);
 const status = (t) => ($("status").textContent = t);
 const ffmpeg = new FFmpeg();
 let loaded = false, lastFrame = 0, url = null, current = null, currentName = "pingpong.mp4";
+// Block updates while conversion or unsaved output is present.
+let building = false, savedCurrent = false;
 
 ffmpeg.on("log", ({ message }) => {
   const m = /frame=\s*(\d+)/.exec(message);
@@ -70,6 +92,8 @@ async function load() {
 }
 
 async function build(file) {
+  building = true;
+  try {
   await load();
   status("Reading video…");
   await ffmpeg.writeFile("in.mp4", new Uint8Array(await file.arrayBuffer()));
@@ -91,10 +115,12 @@ async function build(file) {
   const data = await ffmpeg.readFile("out.mp4");
   await ffmpeg.deleteFile("in.mp4"); await ffmpeg.deleteFile("out.mp4");
   return new Blob([data.buffer], { type: "video/mp4" });
+  } finally { building = false; }
 }
 
 function show(blob) {
   current = blob;
+  savedCurrent = false; // a fresh loop is unsaved work until Save succeeds
   if (url) URL.revokeObjectURL(url);
   url = URL.createObjectURL(blob);
   const v = $("player");
@@ -122,7 +148,7 @@ $("save").addEventListener("click", async () => {
   const file = new File([current], currentName, { type: "video/mp4" });
   // iOS: the share sheet offers "Save Video" (to Photos) or "Save to Files".
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== "AbortError") console.error(e); }
+    try { await navigator.share({ files: [file] }); savedCurrent = true; } catch (e) { if (e.name !== "AbortError") console.error(e); }
     return;
   }
   const a = document.createElement("a");
@@ -144,16 +170,13 @@ $("speedbox").addEventListener("pointerdown", wake);
 $("speed").addEventListener("input", wake);
 $("close").addEventListener("click", () => {
   stopIdle();
+  // The loop blob is unreachable after Close (Save is hidden), so
+  // discarding it here loses nothing and clears the unsaved-work flag.
+  current = null; savedCurrent = false;
   const v = $("player"); v.pause(); v.style.display = $("close").style.display = $("save").style.display = $("speedbox").style.display = "none"; $("setup").style.display = "flex";
 });
-</script>
-<script>
-  // Register the Ping-Pong Loop service worker (same-origin app shell only).
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('sw.js').catch((err) => console.warn('SW registration failed:', err));
-    });
-  }
+
+setupUpdates(() => !building && (current === null || savedCurrent));
 </script>
 </body>
 </html>
