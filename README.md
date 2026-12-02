@@ -19,3 +19,19 @@ repo as static files over HTTPS (e.g. GitHub Pages: Settings → Pages → deplo
 branch), open the URL in Safari, tap **Choose video**, pick a clip from Photos/Files.
 Share → **Add to Home Screen** to keep it as an app. Conversion happens on the phone
 (first load downloads ~30 MB), so use short clips.
+
+## Updating the web app
+
+Use `sh tools/bump-version.sh 1.0.1 "Release notes"` after making a change,
+then run `python3 tools/release.py --check`. Commit the generated release files
+and changed assets together. Keep previous library bytes available under
+versioned paths if a future release replaces the vendored conversion core.
+
+The first migration activates when existing Ping-Pong Loop windows close. For
+subsequent releases, look for Check for updates on the file selection screen.
+Finish any conversion, save or close its result, and close the other app windows
+before applying the update. The conversion core is large and loads upon first use
+per release. Run one conversion online before using that release offline.
+
+For rollback, generate a new release from reviewed, working source and keep
+previous caches while existing windows might still use them.

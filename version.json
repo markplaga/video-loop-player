@@ -1,1 +1,7 @@
-{"date":"2026-11-27","notes":"Migrate to PWA-UPDATE-SYSTEM v2.","release":"1.0.0-20261127-1","version":"1.0.0"}
+{
+  "release": "1.0.0-20261202-2",
+  "version": "1.0.0",
+  "date": "2026-12-02",
+  "notes": "Confirm updates, isolate caches and verify local converter files.",
+  "workerSha256": "4f009b3fc01625364980a11067ca19c6422807c10db040201b72d633a130e099"
+}
